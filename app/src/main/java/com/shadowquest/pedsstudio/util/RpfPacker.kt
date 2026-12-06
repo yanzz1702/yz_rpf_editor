@@ -54,6 +54,20 @@ object RpfPacker {
         return null
     }
 
+    private fun wrapRsc7IfNeeded(raw: ByteArray, version: Int = 1): ByteArray {
+        if (hasRsc7Header(raw)) return raw
+        val compressed = compressZlib(raw)
+        val header = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RSC7".toByteArray(StandardCharsets.US_ASCII))
+        header.putInt(version)
+        header.putInt(0)
+        header.putInt(0)
+        val out = ByteArrayOutputStream(header.capacity() + compressed.size)
+        out.write(header.array())
+        out.write(compressed)
+        return out.toByteArray()
+    }
+
     private fun compressZlib(input: ByteArray): ByteArray {
         val deflater = Deflater(Deflater.DEFAULT_COMPRESSION)
         deflater.setInput(input)
@@ -97,7 +111,7 @@ object RpfPacker {
                 val cleanName = f.displayName.trim().lowercase().ifBlank {
                     if (ext.isNotBlank()) "$baseModel.$ext" else baseModel
                 }
-                entries.add(cleanName to compressZlib(raw))
+                entries.add(cleanName to wrapRsc7IfNeeded(raw))
             }
         }
         if (entries.isEmpty()) {
