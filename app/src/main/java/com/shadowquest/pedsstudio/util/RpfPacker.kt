@@ -2,6 +2,8 @@ package com.shadowquest.pedsstudio.util
 
 import com.shadowquest.pedsstudio.model.PedEntry
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -157,57 +159,74 @@ object RpfPacker {
         require(error == null) { error ?: "Validasi RPF gagal." }
 
         val normalizedDlc = dlcName.trim().lowercase()
-        val entries = items.flatMap { ped ->
-            ped.files.map { f ->
+        val metaJson = buildManifestJson(normalizedDlc, items).toByteArray(StandardCharsets.UTF_8)
+
+        val rawEntries = mutableListOf<Triple<String, Int, ByteArray>>()
+        for (ped in items) {
+            for (f in ped.files) {
                 val data = payloads[f.id] ?: ByteArray(0)
-                val entryName = if (f.relativePath.isNotBlank()) f.relativePath else f.displayName
-                Triple(entryName, f.id, data)
+                val cleanName = f.displayName.trim().lowercase().ifBlank { "${ped.modelName}.${f.extension.lowercase()}" }
+                rawEntries.add(Triple(cleanName, data.size, data))
             }
         }
+        rawEntries.add(Triple("peds.meta", metaJson.size, metaJson))
 
-        val namesBuffer = ByteArrayOutputStream()
+        val namesBuf = ByteArrayOutputStream()
         val nameOffsets = mutableListOf<Int>()
-        for ((entryName, _, _) in entries) {
-            nameOffsets.add(namesBuffer.size())
-            namesBuffer.write(entryName.toByteArray(StandardCharsets.UTF_8))
-            namesBuffer.write(0)
+        for ((entryName, _, _) in rawEntries) {
+            nameOffsets.add(namesBuf.size())
+            namesBuf.write(entryName.toByteArray(StandardCharsets.UTF_8))
+            namesBuf.write(0)
         }
-        val namesBytes = namesBuffer.toByteArray()
+        while (namesBuf.size() % 16 != 0) {
+            namesBuf.write(0)
+        }
+        val namesBytes = namesBuf.toByteArray()
 
-        // RPF7 header (16 bytes): magic "RPF7", entryCount, namesSize, flags
         val headerSize = 16
-        // Tiap entry (16 bytes): nameOffset(Int), joaatHash(UInt->Int), dataOffset(Int), dataSize(Int)
-        val entryTableSize = entries.size * 16
-        var currentDataOffset = headerSize + entryTableSize + namesBytes.size
+        val entryTableSize = rawEntries.size * 16
+        var dataCursor = headerSize + entryTableSize + namesBytes.size
+        while (dataCursor % 16 != 0) {
+            dataCursor++
+        }
+        val padBeforeData = dataCursor - (headerSize + entryTableSize + namesBytes.size)
 
-        val entryRecords = mutableListOf<IntArray>()
-        val payloadOut = ByteArrayOutputStream()
-        for ((entryName, _, data) in entries) {
-            val nameOff = nameOffsets[entryRecords.size]
+        val payloadBuf = ByteArrayOutputStream()
+        val entriesBuf = ByteBuffer.allocate(entryTableSize).order(ByteOrder.LITTLE_ENDIAN)
+
+        for (i in rawEntries.indices) {
+            val (entryName, sz, data) = rawEntries[i]
+            val nameOff = nameOffsets[i]
             val hashInt = joaatHash(entryName).toInt()
-            val dataOff = if (data.isNotEmpty()) currentDataOffset else 0
-            entryRecords.add(intArrayOf(nameOff, hashInt, dataOff, data.size))
-            if (data.isNotEmpty()) {
-                payloadOut.write(data)
-                currentDataOffset += data.size
+            val dataOff = if (sz > 0) dataCursor else 0
+            entriesBuf.putInt(nameOff)
+            entriesBuf.putInt(sz)
+            entriesBuf.putInt(dataOff)
+            entriesBuf.putInt(hashInt)
+            if (sz > 0) {
+                payloadBuf.write(data)
+                dataCursor += sz
+                while (dataCursor % 16 != 0) {
+                    payloadBuf.write(0)
+                    dataCursor++
+                }
             }
         }
+
+        val headerBuf = ByteBuffer.allocate(headerSize).order(ByteOrder.LITTLE_ENDIAN)
+        headerBuf.put("RPF7".toByteArray(StandardCharsets.US_ASCII))
+        headerBuf.putInt(rawEntries.size)
+        headerBuf.putInt(namesBytes.size)
+        headerBuf.putInt(0)
 
         val out = ByteArrayOutputStream()
-        DataOutputStream(out).use { dos ->
-            dos.writeBytes("RPF7")
-            dos.writeInt(entries.size)
-            dos.writeInt(namesBytes.size)
-            dos.writeInt(0)
-            for (rec in entryRecords) {
-                dos.writeInt(rec[0])
-                dos.writeInt(rec[1])
-                dos.writeInt(rec[2])
-                dos.writeInt(rec[3])
-            }
-            dos.write(namesBytes)
-            dos.write(payloadOut.toByteArray())
+        out.write(headerBuf.array())
+        out.write(entriesBuf.array())
+        out.write(namesBytes)
+        if (padBeforeData > 0) {
+            out.write(ByteArray(padBeforeData))
         }
+        out.write(payloadBuf.toByteArray())
         return out.toByteArray()
     }
     private fun escapeJson(s: String): String =
