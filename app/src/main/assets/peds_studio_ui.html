@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Peds Studio — SHADOWQUEST</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background:#050508; color:#F4F4F6; font-family:system-ui,sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#09090D] text-zinc-100 p-4">
+  <div class="max-w-md mx-auto space-y-4">
+    <header class="flex items-center justify-between border-b border-white/10 pb-3">
+      <div>
+        <p class="text-[10px] font-bold tracking-widest uppercase text-purple-300">SHADOWQUEST • LOKAL</p>
+        <h1 class="text-xl font-bold text-white">Peds Studio</h1>
+      </div>
+      <span id="file-count-badge" class="px-2.5 py-1 rounded-full bg-zinc-800 text-xs font-mono">0 berkas</span>
+    </header>
+
+    <div id="status-banner" class="hidden rounded-xl p-3 text-xs font-mono border"></div>
+
+    <section class="rounded-2xl bg-[#101016] border border-white/10 p-3.5 space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="triggerPickFiles()" class="py-2.5 px-3 rounded-xl bg-purple-300 text-zinc-950 font-semibold text-xs">Pilih Berkas</button>
+        <button onclick="triggerPickFolder()" class="py-2.5 px-3 rounded-xl bg-zinc-800 text-white font-semibold text-xs border border-white/10">Pilih Folder</button>
+      </div>
+      <div>
+        <label class="block text-xs text-zinc-400 mb-1">Nama Paket DLC (.rpf)</label>
+        <input id="dlc-name" type="text" value="squestpeds" oninput="onDlcNameInput(this)" class="w-full rounded-xl bg-zinc-950 border border-white/10 px-3 py-2 text-sm font-mono text-white" />
+      </div>
+      <button onclick="triggerExportDlc()" class="w-full py-2.5 rounded-xl bg-purple-300 text-zinc-950 font-bold text-sm">Buat & Ekspor DLC RPF</button>
+    </section>
+
+    <div class="flex items-center justify-between text-xs text-zinc-400 px-1">
+      <span>KOLEKSI PED</span>
+      <span id="size-summary-badge" class="font-mono">0.0 / 512 MiB</span>
+    </div>
+    <div id="ped-list-container" class="space-y-3"></div>
+  </div>
+<script>
+let currentState = { dlcName:'squestpeds', statusMessage:'', isErrorStatus:false, totalFileCount:0, totalSizeBytes:0, items:[] };
+function renderAppState(st) {
+  currentState = st || currentState;
+  const inp = document.getElementById('dlc-name');
+  if (document.activeElement !== inp && typeof currentState.dlcName === 'string') inp.value = currentState.dlcName;
+  const b = document.getElementById('status-banner');
+  if (currentState.statusMessage) {
+    b.className = 'rounded-xl p-3 text-xs font-mono border ' + (currentState.isErrorStatus ? 'bg-rose-950/70 border-rose-500/40 text-rose-200' : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200');
+    b.textContent = currentState.statusMessage;
+  } else { b.className = 'hidden'; b.textContent = ''; }
+  document.getElementById('file-count-badge').textContent = (currentState.totalFileCount || 0) + ' berkas';
+  document.getElementById('size-summary-badge').textContent = (((currentState.totalSizeBytes || 0)/(1024*1024)).toFixed(1)) + ' / 512 MiB';
+  const box = document.getElementById('ped-list-container');
+  const items = currentState.items || [];
+  if (!items.length) { box.innerHTML = '<div class="rounded-2xl bg-[#101016] border border-white/10 p-4 text-center text-xs text-zinc-500">Belum ada ped. Pilih berkas atau folder.</div>'; return; }
+  box.innerHTML = items.map(ped => {
+    const isMale = ped.gender === 'MALE' || ped.gender === 'Pria';
+    const files = (ped.files || []).map(f => `<div class="flex items-center justify-between py-1.5 px-2.5 text-xs font-mono border-t border-white/5"><span class="truncate text-zinc-200">${esc(f.displayName||'')}</span><button onclick="triggerRemoveFile('${escA(ped.id)}','${escA(f.id)}')" class="text-rose-400 ml-2">Hapus</button></div>`).join('');
+    return `<div class="rounded-2xl bg-[#101016] border border-white/10 p-3.5 space-y-2.5"><div class="flex justify-between items-center"><strong class="text-sm text-white truncate">${esc(ped.modelName||ped.pedKey||'ped')}</strong><button onclick="triggerRemovePed('${escA(ped.id)}')" class="text-xs text-rose-400">Hapus Ped</button></div><input type="text" value="${escA(ped.modelName||'')}" onchange="triggerUpdatePed('${escA(ped.id)}','modelName',this.value)" class="w-full rounded-xl bg-zinc-950 border border-white/10 px-3 py-1.5 text-xs font-mono text-white" /><input type="text" value="${escA(ped.clipset||'')}" onchange="triggerUpdatePed('${escA(ped.id)}','clipset',this.value)" class="w-full rounded-xl bg-zinc-950 border border-white/10 px-3 py-1.5 text-xs font-mono text-zinc-300" /><div class="flex items-center justify-between gap-2"><div class="flex gap-1"><button onclick="triggerUpdatePed('${escA(ped.id)}','gender','MALE')" class="px-2.5 py-1 rounded-lg text-xs ${isMale?'bg-purple-300 text-zinc-950 font-semibold':'bg-zinc-800 text-zinc-300'}">Pria</button><button onclick="triggerUpdatePed('${escA(ped.id)}','gender','FEMALE')" class="px-2.5 py-1 rounded-lg text-xs ${!isMale?'bg-purple-300 text-zinc-950 font-semibold':'bg-zinc-800 text-zinc-300'}">Wanita</button></div><button onclick="triggerUpdatePed('${escA(ped.id)}','streamed',${!ped.streamed})" class="px-2.5 py-1 rounded-lg text-xs bg-zinc-800 border border-white/10 ${ped.streamed?'text-purple-300':'text-zinc-400'}">Streamed: ${ped.streamed?'ON':'OFF'}</button></div><div class="rounded-xl bg-zinc-950 border border-white/10 overflow-hidden">${files}</div></div>`;
+  }).join('');
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function escA(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
+function onDlcNameInput(el){el.value=el.value.toLowerCase(); if(window.AndroidBridge) window.AndroidBridge.setDlcName(el.value);}
+function triggerPickFiles(){if(window.AndroidBridge) window.AndroidBridge.pickFiles();}
+function triggerPickFolder(){if(window.AndroidBridge) window.AndroidBridge.pickFolder();}
+function triggerExportDlc(){if(window.AndroidBridge) window.AndroidBridge.exportDlc(document.getElementById('dlc-name').value||'squestpeds');}
+function triggerUpdatePed(id,k,v){if(window.AndroidBridge) window.AndroidBridge.updatePed(id,k,String(v));}
+function triggerRemovePed(id){if(window.AndroidBridge) window.AndroidBridge.removePed(id);}
+function triggerRemoveFile(pid,fid){if(window.AndroidBridge) window.AndroidBridge.removeFile(pid,fid);}
+renderAppState(currentState);
+</script>
+</body>
+</html>

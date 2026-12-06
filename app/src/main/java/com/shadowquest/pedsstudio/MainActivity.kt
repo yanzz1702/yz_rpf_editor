@@ -5,6 +5,13 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -274,375 +281,110 @@ fun PedsStudioScreen() {
 
     val totalMib = String.format("%.1f", uiState.totalSizeBytes / (1024.0 * 1024.0))
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "SHADOWQUEST",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Peds Studio",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Koleksi lokal • Tanpa internet",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(999.dp))
-                        .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = "${uiState.totalFileCount} berkas • $totalMib MiB",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+    fun buildStateJson(): String {
+        val root = JSONObject()
+        root.put("dlcName", uiState.dlcName)
+        root.put("statusMessage", uiState.statusMessage)
+        root.put("isErrorStatus", uiState.isErrorStatus)
+        root.put("totalFileCount", uiState.totalFileCount)
+        root.put("totalSizeBytes", uiState.totalSizeBytes)
+        val arr = JSONArray()
+        uiState.items.forEach { ped ->
+            val obj = JSONObject()
+            obj.put("id", ped.id)
+            obj.put("pedKey", ped.pedKey)
+            obj.put("modelName", ped.modelName)
+            obj.put("clipset", ped.clipset)
+            obj.put("gender", ped.gender.name)
+            obj.put("streamed", ped.streamed)
+            obj.put("extensionsSummary", JSONArray(ped.extensionsSummary))
+            val filesArr = JSONArray()
+            ped.files.forEach { f ->
+                val fObj = JSONObject()
+                fObj.put("id", f.id)
+                fObj.put("displayName", f.displayName)
+                fObj.put("extension", f.extension)
+                fObj.put("sizeBytes", f.sizeBytes)
+                filesArr.put(fObj)
             }
+            obj.put("files", filesArr)
+            arr.put(obj)
         }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(10.dp))
-                    .padding(11.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { singleFilePickerLauncher.launch("*/*") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(9.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text("Pilih berkas ped / ZIP / RAR / 7z", fontWeight = FontWeight.SemiBold)
-                }
-
-                OutlinedButton(
-                    onClick = { folderPickerLauncher.launch(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(9.dp)
-                ) {
-                    Text("Pilih folder ped", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        if (uiState.statusMessage.isNotEmpty()) {
-            item {
-                Text(
-                    text = uiState.statusMessage,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (uiState.isErrorStatus) Color(0xFFF87171) else Color(0xFF38D399),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                        .border(
-                            1.dp,
-                            if (uiState.isErrorStatus) Color(0x55F87171) else Color(0x5538D399),
-                            RoundedCornerShape(10.dp)
-                        )
-                        .padding(10.dp)
-                )
-            }
-        }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(10.dp))
-                    .padding(11.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Nama DLC",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = uiState.dlcName,
-                    onValueChange = { raw ->
-                        uiState = uiState.copy(dlcName = raw.lowercase())
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = "Huruf besar diubah menjadi kecil saat membuat DLC. 1–63 karakter, mulai huruf, hanya a–z, 0–9, _.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                val dlcValid = RpfPacker.isValidDlcName(uiState.dlcName)
-                Button(
-                    onClick = {
-                        if (!dlcValid || uiState.items.isEmpty()) {
-                            uiState = uiState.copy(
-                                statusMessage = "Nama DLC tidak valid atau koleksi kosong.",
-                                isErrorStatus = true
-                            )
-                            return@Button
-                        }
-                        val packed = try {
-        val payloadMap = LinkedHashMap<String, ByteArray>(uiState.items.sumOf { it.files.size })
-        for (ped in uiState.items) {
-            for (f in ped.files) {
-                if (f.uriString.isBlank()) {
-                    throw IllegalStateException("URI berkas ${f.displayName} hilang. Silakan impor ulang folder ped.")
-                }
-                if (!RpfPacker.isValidResourceSize(f.sizeBytes)) {
-                    throw IllegalStateException("Ukuran berkas ${f.displayName} (${f.sizeBytes} B) melebihi batas 64 MiB atau kosong.")
-                }
-                val parsedUri = Uri.parse(f.uriString)
-                val bytes = context.contentResolver.openInputStream(parsedUri)?.use { input ->
-                    val buffer = java.io.ByteArrayOutputStream(f.sizeBytes.toInt().coerceAtLeast(1024))
-                    val chunk = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = input.read(chunk)
-                        if (read <= 0) break
-                        buffer.write(chunk, 0, read)
-                    }
-                    buffer.toByteArray()
-                } ?: throw IllegalStateException("Izin baca berkas ${f.displayName} habis atau file tidak ditemukan.")
-
-                if (bytes.isEmpty() || !RpfPacker.isValidResourceSize(bytes.size.toLong())) {
-                    throw IllegalStateException("Isi berkas ${f.displayName} kosong atau bukan RSC7 valid.")
-                }
-                payloadMap[f.id] = bytes
-            }
-        }
-        RpfPacker.buildRpfContainer(uiState.dlcName, uiState.items, payloadMap)
-    } catch (t: Throwable) {
-        uiState = uiState.copy(
-            statusMessage = "Gagal mengemas RPF: ${t.javaClass.simpleName}: ${t.message ?: "kesalahan tidak diketahui"}",
-            isErrorStatus = true
-        )
-        return@Button
+        root.put("items", arr)
+        return JSONObject.quote(root.toString())
     }
-                        pendingExportBytes = packed
-                        createRpfLauncher.launch("dlc_${uiState.dlcName}.rpf")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(9.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text("Buat & ekspor DLC RPF", fontWeight = FontWeight.SemiBold)
-                }
+
+    var webViewRef: WebView? = null
+    fun pushStateToWeb() {
+        val jsonLit = buildStateJson()
+        context.mainExecutor.execute {
+            webViewRef?.evaluateJavascript("if(window.renderAppState){window.renderAppState(JSON.parse($jsonLit));}", null)
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(uiState) {
+        pushStateToWeb()
+    }
+
+    val bridge = object {
+        @JavascriptInterface fun pickFiles() { context.mainExecutor.execute { filePickerLauncher.launch(arrayOf("*/*")) } }
+        @JavascriptInterface fun pickFolder() { context.mainExecutor.execute { folderPickerLauncher.launch(null) } }
+        @JavascriptInterface fun setDlcName(name: String) {
+            context.mainExecutor.execute { uiState = uiState.copy(dlcName = name.lowercase().replace(Regex("[^a-z0-9_]"), "")) }
+        }
+        @JavascriptInterface fun updatePed(pedId: String, field: String, value: String) {
+            context.mainExecutor.execute {
+                uiState = uiState.copy(items = uiState.items.map { p ->
+                    if (p.id != pedId) p else when (field) {
+                        "modelName" -> p.copy(modelName = value)
+                        "clipset" -> p.copy(clipset = value)
+                        "gender" -> p.copy(gender = if (value == "FEMALE") com.shadowquest.pedsstudio.model.Gender.FEMALE else com.shadowquest.pedsstudio.model.Gender.MALE)
+                        "streamed" -> p.copy(streamed = value.toBooleanStrictOrNull() ?: p.streamed)
+                        else -> p
+                    }
+                })
             }
         }
-
-        item {
-            Text(
-                text = "KOLEKSI • ${uiState.totalFileCount} BERKAS",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+        @JavascriptInterface fun removePed(pedId: String) {
+            context.mainExecutor.execute { uiState = uiState.copy(items = uiState.items.filterNot { it.id == pedId }) }
         }
-
-        items(uiState.items.size) { idx ->
-            val ped = uiState.items[idx]
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
-                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(10.dp))
-                    .padding(11.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = ped.pedKey,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Ekstensi utama ditemukan (${ped.files.size})",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            uiState = uiState.copy(
-                                items = uiState.items.filterNot { it.id == ped.id }
-                            )
-                        }
-                    ) {
-                        Text("Hapus ped", color = Color(0xFFF87171), fontSize = 12.sp)
-                    }
-                }
-
-                Text(
-                    text = "Nama model (tanpa mengubah isi aset)",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = ped.modelName,
-                    onValueChange = { newModel ->
-                        uiState = uiState.copy(
-                            items = uiState.items.map {
-                                if (it.id == ped.id) it.copy(modelName = newModel) else it
-                            }
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = "1–63 karakter; mulai huruf; A–Z, a–z, 0–9, _.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text(
-                    text = "Movement clipset",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = ped.clipset,
-                    onValueChange = { newClip ->
-                        uiState = uiState.copy(
-                            items = uiState.items.map {
-                                if (it.id == ped.id) it.copy(clipset = newClip) else it
-                            }
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = "Jenis kelamin: ${ped.gender.label} (pilih)",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Gender.entries.forEach { g ->
-                        val selected = ped.gender == g
-                        Button(
-                            onClick = {
-                                            uiState = uiState.copy(
-                                                items = uiState.items.map {
-                                                    if (it.id == ped.id) {
-                                                        val syncedClipset = when (g) {
-                                                            Gender.FEMALE -> if (it.clipset.isBlank() || it.clipset == "move_p_m_two") "move_f@multiplayer" else it.clipset
-                                                            Gender.MALE -> if (it.clipset.isBlank() || it.clipset == "move_f@multiplayer") "move_p_m_two" else it.clipset
-                                                        }
-                                                        it.copy(gender = g, clipset = syncedClipset)
-                                                    } else it
-                                                }
-                                            )
-                                        },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF211E33),
-                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(g.label, fontSize = 12.sp)
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Streamed",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Switch(
-                        checked = ped.streamed,
-                        onCheckedChange = { checked ->
-                            uiState = uiState.copy(
-                                items = uiState.items.map {
-                                    if (it.id == ped.id) it.copy(streamed = checked) else it
-                                }
-                            )
-                        }
-                    )
-                }
-
-                ped.files.forEach { fileItem ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF211E33), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = fileItem.displayName,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        TextButton(
-                            onClick = {
-                                uiState = uiState.copy(
-                                    items = uiState.items.map { p ->
-                                        if (p.id == ped.id) {
-                                            p.copy(files = p.files.filterNot { it.id == fileItem.id })
-                                        } else p
-                                    }
-                                )
-                            }
-                        ) {
-                            Text("Hapus", color = Color(0xFFF87171), fontSize = 12.sp)
-                        }
-                    }
+        @JavascriptInterface fun removeFile(pedId: String, fileId: String) {
+            context.mainExecutor.execute {
+                uiState = uiState.copy(items = uiState.items.map { p ->
+                    if (p.id == pedId) p.copy(files = p.files.filterNot { it.id == fileId }) else p
+                })
+            }
+        }
+        @JavascriptInterface fun exportDlc(dlcName: String) {
+            context.mainExecutor.execute {
+                val clean = dlcName.trim().lowercase().ifEmpty { uiState.dlcName.ifEmpty { "squestpeds" } }
+                val err = com.shadowquest.pedsstudio.util.RpfPacker.validateBatchForExport(clean, uiState.items)
+                if (err != null) {
+                    uiState = uiState.copy(dlcName = clean, statusMessage = err, isErrorStatus = true)
+                } else {
+                    uiState = uiState.copy(dlcName = clean, statusMessage = "Menyiapkan ekspor $clean.rpf...", isErrorStatus = false)
+                    createDlcLauncher.launch("$clean.rpf")
                 }
             }
         }
     }
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                addJavascriptInterface(bridge, "AndroidBridge")
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        pushStateToWeb()
+                    }
+                }
+                loadUrl("file:///android_asset/peds_studio_ui.html")
+                webViewRef = this
+            }
+        }
+    )
 }
