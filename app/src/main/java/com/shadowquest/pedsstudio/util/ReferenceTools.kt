@@ -11,6 +11,7 @@ object ReferenceTools {
     const val RSC7_MAGIC = "RSC7"
     const val FOLDER_FLAG_MASK = 0x80000000.toInt()
     const val MAX_RESOURCE_SIZE = 0x00FFFFFFL
+    const val MAX_COLLECTION_BYTES = 512L * 1024L * 1024L
 
     fun align16(value: Int): Int = ((value + 15) / 16) * 16
 
@@ -47,6 +48,9 @@ object ReferenceTools {
         if (entryCount < 1 || namesSize <= 0) return false to "Tabel entri/nama kosong"
         val tableEnd = 16 + entryCount * 16 + namesSize
         if (tableEnd > rpfBytes.size) return false to "Tabel RPF melebihi ukuran berkas"
+        val rootFlags = buf.getInt(16 + 4)
+        val rootIsFolder = (rootFlags and FOLDER_FLAG_MASK) != 0
+        if (!rootIsFolder) return false to "RPF root is not a folder"
         return true to "OK"
     }
 }
