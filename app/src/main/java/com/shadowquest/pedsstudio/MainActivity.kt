@@ -41,6 +41,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun verifyRsc7FromUri(context: android.content.Context, uri: Uri): Boolean {
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val header = ByteArray(4)
+            val read = input.read(header)
+            read == 4 && RpfPacker.hasRsc7Header(header)
+        } ?: false
+    } catch (_: Exception) {
+        false
+    }
+}
+
 @Composable
 fun PedsStudioScreen() {
     val context = LocalContext.current
@@ -134,7 +146,11 @@ fun PedsStudioScreen() {
                 id = "${pedKey}_${fileName}_${System.nanoTime()}",
                 displayName = fileName,
                 extension = ext,
+                                    sizeBytes = doc.length().coerceAtLeast(0L),
+                                    relativePath = name,
+                                    isRsc7Verified = RpfPacker.isValidResourceSize(doc.length().coerceAtLeast(0L)) && verifyRsc7FromUri(context, uri),
                 sizeBytes = size,
+                                isRsc7Verified = RpfPacker.isValidResourceSize(size) && verifyRsc7FromUri(context, doc.uri),
                 relativePath = relPath
             )
             grouped.getOrPut(pedKey) { mutableListOf() }.add(asset)
@@ -228,6 +244,9 @@ fun PedsStudioScreen() {
                     id = "${name}_${System.nanoTime()}",
                     displayName = name,
                     extension = ext,
+                                    sizeBytes = doc.length().coerceAtLeast(0L),
+                                    relativePath = name,
+                                    isRsc7Verified = RpfPacker.isValidResourceSize(doc.length().coerceAtLeast(0L)) && verifyRsc7FromUri(context, uri),
                     sizeBytes = doc.length().coerceAtLeast(0L),
                     relativePath = name
                 )

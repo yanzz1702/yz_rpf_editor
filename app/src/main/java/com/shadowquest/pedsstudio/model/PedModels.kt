@@ -10,7 +10,8 @@ data class PedAssetFile(
     val displayName: String,
     val extension: String,
     val sizeBytes: Long,
-    val relativePath: String
+    val relativePath: String,
+    val isRsc7Verified: Boolean = false
 )
 
 data class PedEntry(
@@ -32,24 +33,7 @@ data class StudioUiState(
     val dlcName: String = "squestpeds",
     val statusMessage: String = "",
     val isErrorStatus: Boolean = false,
-    val items: List<PedEntry> = listOf(
-        PedEntry(
-            id = "default_naruto",
-            pedKey = "naruto",
-            modelName = "naruto",
-            clipset = "move_p_m_two",
-            gender = Gender.MALE,
-            streamed = false,
-            hasModelFolder = false,
-            files = listOf(
-                PedAssetFile("f1", "naruto.ydd", "YDD", 468_000L, "naruto/naruto.ydd"),
-                PedAssetFile("f2", "naruto.yft", "YFT", 16_068_000L, "naruto/naruto.yft"),
-                PedAssetFile("f3", "naruto.ymt", "YMT", 849_000L, "naruto/naruto.ymt"),
-                PedAssetFile("f4", "naruto.ytd", "YTD", 234_500L, "naruto/naruto.ytd")
-            ),
-            isExpanded = true
-        )
-    )
+    val items: List<PedEntry> = emptyList()
 ) {
     val totalFileCount: Int
         get() = items.sumOf { it.files.size }
