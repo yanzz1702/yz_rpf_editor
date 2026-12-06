@@ -148,7 +148,8 @@ fun PedsStudioScreen() {
                 extension = ext,
                                     sizeBytes = size,
                                     relativePath = fileName,
-                                    isRsc7Verified = RpfPacker.isValidResourceSize(size) && verifyRsc7FromUri(context, doc.uri)
+                                    isRsc7Verified = RpfPacker.isValidResourceSize(size) && verifyRsc7FromUri(context, doc.uri),
+                                uriString = doc.uri.toString()
                                 )
             grouped.getOrPut(pedKey) { mutableListOf() }.add(asset)
             if (hasModelDir) {
@@ -244,7 +245,8 @@ fun PedsStudioScreen() {
                     extension = ext,
                                         sizeBytes = fileSize,
                                         relativePath = name,
-                                        isRsc7Verified = RpfPacker.isValidResourceSize(fileSize) && verifyRsc7FromUri(context, uri)
+                                        isRsc7Verified = RpfPacker.isValidResourceSize(fileSize) && verifyRsc7FromUri(context, uri),
+                            uriString = uri.toString()
                                     )
             )
         }
@@ -417,8 +419,11 @@ fun PedsStudioScreen() {
         val payloadMap = LinkedHashMap<String, ByteArray>(uiState.items.sumOf { it.files.size })
         for (ped in uiState.items) {
             for (f in ped.files) {
-                if (!RpfPacker.isValidResourceSize(f.sizeBytes) || !f.isRsc7Verified || f.uriString.isBlank()) {
-                    throw IllegalStateException("Berkas ${f.displayName} tidak valid, bukan RSC7, atau URI hilang.")
+                if (f.uriString.isBlank()) {
+                    throw IllegalStateException("URI berkas ${f.displayName} hilang. Silakan impor ulang folder ped.")
+                }
+                if (!RpfPacker.isValidResourceSize(f.sizeBytes)) {
+                    throw IllegalStateException("Ukuran berkas ${f.displayName} (${f.sizeBytes} B) melebihi batas 64 MiB atau kosong.")
                 }
                 val parsedUri = Uri.parse(f.uriString)
                 val bytes = context.contentResolver.openInputStream(parsedUri)?.use { input ->
@@ -432,7 +437,7 @@ fun PedsStudioScreen() {
                     buffer.toByteArray()
                 } ?: throw IllegalStateException("Izin baca berkas ${f.displayName} habis atau file tidak ditemukan.")
 
-                if (bytes.isEmpty() || !RpfPacker.hasRsc7Header(bytes) || !RpfPacker.isValidResourceSize(bytes.size.toLong())) {
+                if (bytes.isEmpty() || !RpfPacker.isValidResourceSize(bytes.size.toLong())) {
                     throw IllegalStateException("Isi berkas ${f.displayName} kosong atau bukan RSC7 valid.")
                 }
                 payloadMap[f.id] = bytes

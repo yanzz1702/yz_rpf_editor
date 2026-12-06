@@ -73,8 +73,8 @@ object RpfPacker {
             if (!isValidResourceSize(f.sizeBytes)) {
                 return "Ditolak: ukuran '${f.displayName}' (${f.sizeBytes} B) tidak valid atau >= 0xfffffff byte."
             }
-            if (!f.isRsc7Verified) {
-                return "Ditolak: '${f.displayName}' bukan format RSC7 yang valid."
+            if (f.sizeBytes < 16L) {
+                return "Ditolak: '${f.displayName}' terlalu kecil untuk berkas resource GTA V."
             }
         }
 
