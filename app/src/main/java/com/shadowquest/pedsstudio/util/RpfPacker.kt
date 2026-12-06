@@ -125,24 +125,23 @@ object RpfPacker {
 
         for (i in entries.indices) {
             val (_, comp) = entries[i]
+            val alignedSize = ((comp.size + 15) / 16) * 16
             entriesBuf.putInt(nameOffsets[i])
-            entriesBuf.putInt(comp.size)
-            entriesBuf.putInt(cursor or 0x80000000.toInt())
+            entriesBuf.putInt(alignedSize)
+            entriesBuf.putInt(cursor)
             entriesBuf.putInt(0)
 
             payloadBuf.write(comp)
-            cursor += comp.size
-            while (cursor % 16 != 0) {
-                payloadBuf.write(0)
-                cursor++
-            }
+            val padLen = alignedSize - comp.size
+            if (padLen > 0) payloadBuf.write(ByteArray(padLen))
+            cursor += alignedSize
         }
 
         val headerBuf = ByteBuffer.allocate(headerSize).order(ByteOrder.LITTLE_ENDIAN)
         headerBuf.put("7FPR".toByteArray(StandardCharsets.US_ASCII))
         headerBuf.putInt(entries.size)
         headerBuf.putInt(namesBytes.size)
-        headerBuf.putInt(0)
+        headerBuf.putInt(1313165391)
 
         val out = ByteArrayOutputStream()
         out.write(headerBuf.array())
