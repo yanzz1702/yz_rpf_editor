@@ -142,7 +142,7 @@ object RpfPacker {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    fun buildRpfContainer(dlcName: String, items: List<PedEntry>): ByteArray {
+    fun buildRpfContainer(dlcName: String, items: List<PedEntry>, payloads: Map<String, ByteArray> = emptyMap()): ByteArray {
         val error = validateBatchForExport(dlcName, items)
         require(error == null) { error ?: "Validasi RPF gagal." }
 
@@ -177,12 +177,26 @@ object RpfPacker {
         }
 
         val manifestBytes = manifestJson.toByteArray(StandardCharsets.UTF_8)
+        val payloadEntries = items.flatMap { ped ->
+            ped.files.map { f ->
+                val data = payloads[f.id] ?: ByteArray(0)
+                f.id to data
+            }
+        }
         val out = ByteArrayOutputStream()
         DataOutputStream(out).use { dos ->
             dos.writeBytes("SQRPF1")
-            dos.writeInt(1)
+            dos.writeInt(2)
             dos.writeInt(manifestBytes.size)
             dos.write(manifestBytes)
+            dos.writeInt(payloadEntries.size)
+            for ((fileId, data) in payloadEntries) {
+                val idBytes = fileId.toByteArray(StandardCharsets.UTF_8)
+                dos.writeInt(idBytes.size)
+                dos.write(idBytes)
+                dos.writeInt(data.size)
+                dos.write(data)
+            }
         }
         return out.toByteArray()
     }

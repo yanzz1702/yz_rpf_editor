@@ -413,7 +413,19 @@ fun PedsStudioScreen() {
                             )
                             return@Button
                         }
-                        val packed = RpfPacker.buildRpfContainer(uiState.dlcName, uiState.items)
+                        val packed = run {
+        val payloadMap = mutableMapOf<String, ByteArray>()
+        for (ped in uiState.items) {
+            for (f in ped.files) {
+                val bytes = context.contentResolver.openInputStream(f.uri)?.use { it.readBytes() }
+                if (bytes == null || bytes.isEmpty() || !RpfPacker.isValidResourceSize(bytes.size.toLong())) {
+                    throw IllegalStateException("Berkas ${f.displayName} kosong, gagal dibaca, atau ukurannya tidak valid.")
+                }
+                payloadMap[f.id] = bytes
+            }
+        }
+        RpfPacker.buildRpfContainer(uiState.dlcName, uiState.items, payloadMap)
+    }
                         pendingExportBytes = packed
                         createRpfLauncher.launch("dlc_${uiState.dlcName}.rpf")
                     },
@@ -529,12 +541,18 @@ fun PedsStudioScreen() {
                         val selected = ped.gender == g
                         Button(
                             onClick = {
-                                uiState = uiState.copy(
-                                    items = uiState.items.map {
-                                        if (it.id == ped.id) it.copy(gender = g) else it
-                                    }
-                                )
-                            },
+                                            uiState = uiState.copy(
+                                                items = uiState.items.map {
+                                                    if (it.id == ped.id) {
+                                                        val syncedClipset = when (g) {
+                                                            Gender.FEMALE -> if (it.clipset.isBlank() || it.clipset == "move_p_m_two") "move_f@multiplayer" else it.clipset
+                                                            Gender.MALE -> if (it.clipset.isBlank() || it.clipset == "move_f@multiplayer") "move_p_m_two" else it.clipset
+                                                        }
+                                                        it.copy(gender = g, clipset = syncedClipset)
+                                                    } else it
+                                                }
+                                            )
+                                        },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF211E33),
                                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
