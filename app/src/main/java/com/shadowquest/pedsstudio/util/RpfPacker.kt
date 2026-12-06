@@ -77,6 +77,13 @@ object RpfPacker {
             .replace("\"", "&quot;")
             .replace("'", "&apos;")
 
+    private fun padToBlock(bytes: ByteArray, blockSize: Int): ByteArray {
+        if (blockSize <= 0) return bytes
+        val target = if (bytes.size <= blockSize) blockSize else ((bytes.size + blockSize - 1) / blockSize) * blockSize
+        if (target == bytes.size) return bytes
+        return bytes.copyOf(target)
+    }
+
     private fun buildComponentPedsRpf(
         items: List<PedEntry>,
         payloads: Map<String, ByteArray>
@@ -143,7 +150,7 @@ object RpfPacker {
         out.write(namesBytes)
         if (padBefore > 0) out.write(ByteArray(padBefore))
         out.write(payloadBuf.toByteArray())
-        return out.toByteArray()
+        return padToBlock(out.toByteArray(), 3072)
     }
 
     private fun buildPedsMetaXml(items: List<PedEntry>): String {
@@ -198,9 +205,9 @@ object RpfPacker {
         val cleanDlc = dlcName.trim().lowercase().replace(Regex("[^a-z0-9_]"), "_").ifBlank { "custom_dlc" }
         val dlcTag = if (cleanDlc.startsWith("dlc_")) cleanDlc else "dlc_$cleanDlc"
 
-        val contentBytes = buildContentXml(dlcTag).toByteArray(StandardCharsets.UTF_8)
-        val setup2Bytes = buildSetup2Xml(dlcTag).toByteArray(StandardCharsets.UTF_8)
-        val pedsMetaBytes = buildPedsMetaXml(items).toByteArray(StandardCharsets.UTF_8)
+        val contentBytes = padToBlock(buildContentXml(dlcTag).toByteArray(StandardCharsets.UTF_8), 256)
+        val setup2Bytes = padToBlock(buildSetup2Xml(dlcTag).toByteArray(StandardCharsets.UTF_8), 768)
+        val pedsMetaBytes = padToBlock(buildPedsMetaXml(items).toByteArray(StandardCharsets.UTF_8), 1024)
         val compPedsBytes = buildComponentPedsRpf(items, payloads)
 
         val namesList = listOf(
