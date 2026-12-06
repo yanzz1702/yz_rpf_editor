@@ -159,7 +159,30 @@ object RpfPacker {
         require(error == null) { error ?: "Validasi RPF gagal." }
 
         val normalizedDlc = dlcName.trim().lowercase()
-        val metaJson = buildManifestJson(normalizedDlc, items).toByteArray(StandardCharsets.UTF_8)
+        val metaString = buildString {
+            append("{\"dlc\":\"")
+            append(escapeJson(normalizedDlc))
+            append("\",\"peds\":[")
+            items.forEachIndexed { idx, ped ->
+                if (idx > 0) append(",")
+                append("{\"modelName\":\"")
+                append(escapeJson(ped.modelName))
+                append("\",\"clipset\":\"")
+                append(escapeJson(ped.clipset))
+                append("\",\"gender\":\"")
+                append(escapeJson(ped.gender.name.lowercase()))
+                append("\",\"files\":[")
+                ped.files.forEachIndexed { fIdx, f ->
+                    if (fIdx > 0) append(",")
+                    append("\"")
+                    append(escapeJson(f.displayName.lowercase()))
+                    append("\"")
+                }
+                append("]}")
+            }
+            append("]}")
+        }
+        val metaJson = metaString.toByteArray(StandardCharsets.UTF_8)
 
         val rawEntries = mutableListOf<Triple<String, Int, ByteArray>>()
         for (ped in items) {
