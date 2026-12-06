@@ -327,8 +327,8 @@ fun PedsStudioScreen() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(10.dp))
                     .padding(11.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -378,8 +378,8 @@ fun PedsStudioScreen() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(10.dp))
                     .padding(11.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -481,8 +481,8 @@ fun PedsStudioScreen() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0xFF2E2A47), RoundedCornerShape(10.dp))
                     .padding(11.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
