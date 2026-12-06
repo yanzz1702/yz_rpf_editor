@@ -327,7 +327,7 @@ fun PedsStudioScreen() {
     }
 
     val bridge = object {
-        @JavascriptInterface fun pickFiles() { context.mainExecutor.execute { filePickerLauncher.launch(arrayOf("*/*")) } }
+        @JavascriptInterface fun pickFiles() { context.mainExecutor.execute { singleFilePickerLauncher.launch(arrayOf("*/*")) } }
         @JavascriptInterface fun pickFolder() { context.mainExecutor.execute { folderPickerLauncher.launch(null) } }
         @JavascriptInterface fun setDlcName(name: String) {
             context.mainExecutor.execute { uiState = uiState.copy(dlcName = name.lowercase().replace(Regex("[^a-z0-9_]"), "")) }
@@ -363,7 +363,7 @@ fun PedsStudioScreen() {
                     uiState = uiState.copy(dlcName = clean, statusMessage = err, isErrorStatus = true)
                 } else {
                     uiState = uiState.copy(dlcName = clean, statusMessage = "Menyiapkan ekspor $clean.rpf...", isErrorStatus = false)
-                    createDlcLauncher.launch("$clean.rpf")
+                    createRpfLauncher.launch("$clean.rpf")
                 }
             }
         }
