@@ -149,9 +149,6 @@ fun PedsStudioScreen() {
                                     sizeBytes = doc.length().coerceAtLeast(0L),
                                     relativePath = name,
                                     isRsc7Verified = RpfPacker.isValidResourceSize(doc.length().coerceAtLeast(0L)) && verifyRsc7FromUri(context, uri),
-                sizeBytes = size,
-                                isRsc7Verified = RpfPacker.isValidResourceSize(size) && verifyRsc7FromUri(context, doc.uri),
-                relativePath = relPath
             )
             grouped.getOrPut(pedKey) { mutableListOf() }.add(asset)
             if (hasModelDir) {
@@ -247,8 +244,6 @@ fun PedsStudioScreen() {
                                     sizeBytes = doc.length().coerceAtLeast(0L),
                                     relativePath = name,
                                     isRsc7Verified = RpfPacker.isValidResourceSize(doc.length().coerceAtLeast(0L)) && verifyRsc7FromUri(context, uri),
-                    sizeBytes = doc.length().coerceAtLeast(0L),
-                    relativePath = name
                 )
             )
         }
