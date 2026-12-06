@@ -413,21 +413,38 @@ fun PedsStudioScreen() {
                             )
                             return@Button
                         }
-                        val packed = run {
-        val payloadMap = mutableMapOf<String, ByteArray>()
+                        val packed = try {
+        val payloadMap = LinkedHashMap<String, ByteArray>(uiState.items.sumOf { it.files.size })
         for (ped in uiState.items) {
             for (f in ped.files) {
                 if (!RpfPacker.isValidResourceSize(f.sizeBytes) || !f.isRsc7Verified || f.uriString.isBlank()) {
                     throw IllegalStateException("Berkas ${f.displayName} tidak valid, bukan RSC7, atau URI hilang.")
                 }
-                val bytes = context.contentResolver.openInputStream(Uri.parse(f.uriString))?.use { it.readBytes() }
-                if (bytes == null || bytes.isEmpty() || !RpfPacker.hasRsc7Header(bytes) || !RpfPacker.isValidResourceSize(bytes.size.toLong())) {
-                    throw IllegalStateException("Gagal membaca payload RSC7 valid dari ${f.displayName}.")
+                val parsedUri = Uri.parse(f.uriString)
+                val bytes = context.contentResolver.openInputStream(parsedUri)?.use { input ->
+                    val buffer = java.io.ByteArrayOutputStream(f.sizeBytes.toInt().coerceAtLeast(1024))
+                    val chunk = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(chunk)
+                        if (read <= 0) break
+                        buffer.write(chunk, 0, read)
+                    }
+                    buffer.toByteArray()
+                } ?: throw IllegalStateException("Izin baca berkas ${f.displayName} habis atau file tidak ditemukan.")
+
+                if (bytes.isEmpty() || !RpfPacker.hasRsc7Header(bytes) || !RpfPacker.isValidResourceSize(bytes.size.toLong())) {
+                    throw IllegalStateException("Isi berkas ${f.displayName} kosong atau bukan RSC7 valid.")
                 }
                 payloadMap[f.id] = bytes
             }
         }
         RpfPacker.buildRpfContainer(uiState.dlcName, uiState.items, payloadMap)
+    } catch (t: Throwable) {
+        uiState = uiState.copy(
+            statusMessage = "Gagal mengemas RPF: ${t.javaClass.simpleName}: ${t.message ?: "kesalahan tidak diketahui"}",
+            isErrorStatus = true
+        )
+        return@Button
     }
                         pendingExportBytes = packed
                         createRpfLauncher.launch("dlc_${uiState.dlcName}.rpf")
