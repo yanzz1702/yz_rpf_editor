@@ -1,6 +1,5 @@
 package com.shadowquest.pedsstudio.util
 
-import com.shadowquest.pedsstudio.model.PedAssetFile
 import com.shadowquest.pedsstudio.model.PedEntry
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -34,6 +33,20 @@ object RpfPacker {
             headerBytes[1] == 'S'.code.toByte() &&
             headerBytes[2] == 'C'.code.toByte() &&
             headerBytes[3] == '7'.code.toByte()
+    }
+
+    fun joaatHash(input: String): UInt {
+        val bytes = input.lowercase().toByteArray(StandardCharsets.UTF_8)
+        var hash = 0u
+        for (b in bytes) {
+            hash += b.toUInt()
+            hash += (hash shl 10)
+            hash = hash xor (hash shr 6)
+        }
+        hash += (hash shl 3)
+        hash = hash xor (hash shr 11)
+        hash += (hash shl 15)
+        return hash
     }
 
     fun validatePedEntry(ped: PedEntry): String? {
@@ -80,6 +93,24 @@ object RpfPacker {
         return null
     }
 
+    fun findDuplicateModelOrHash(items: List<PedEntry>): String? {
+        val seenNames = mutableSetOf<String>()
+        val seenHashes = mutableMapOf<UInt, String>()
+
+        for (ped in items) {
+            val lowerName = ped.modelName.trim().lowercase()
+            if (!seenNames.add(lowerName)) {
+                return "Ditolak: nama model ganda '${ped.modelName}'."
+            }
+            val hash = joaatHash(ped.modelName.trim())
+            val prevName = seenHashes.put(hash, ped.modelName)
+            if (prevName != null) {
+                return "Ditolak: hash JOAAT ganda antara '$prevName' dan '${ped.modelName}' (0x${hash.toString(16)})."
+            }
+        }
+        return null
+    }
+
     fun validateBatchForExport(dlcName: String, items: List<PedEntry>): String? {
         val normalizedDlc = dlcName.trim().lowercase()
         if (!isValidDlcName(normalizedDlc)) {
@@ -88,6 +119,9 @@ object RpfPacker {
         if (items.isEmpty()) {
             return "Ditolak: koleksi masih kosong, tidak ada RPF yang bisa dibuat."
         }
+
+        val dupError = findDuplicateModelOrHash(items)
+        if (dupError != null) return dupError
 
         var totalBytes = 0L
         for (ped in items) {
@@ -101,20 +135,6 @@ object RpfPacker {
             }
         }
         return null
-    }
-
-    fun joaatHash(input: String): UInt {
-        val bytes = input.lowercase().toByteArray(StandardCharsets.UTF_8)
-        var hash = 0u
-        for (b in bytes) {
-            hash += b.toUInt()
-            hash += (hash shl 10)
-            hash = hash xor (hash shr 6)
-        }
-        hash += (hash shl 3)
-        hash = hash xor (hash shr 11)
-        hash += (hash shl 15)
-        return hash
     }
 
     fun sha256Hex(bytes: ByteArray): String {
@@ -147,7 +167,7 @@ object RpfPacker {
                 append("\"files\":[")
                 ped.files.forEachIndexed { fIdx, f ->
                     if (fIdx > 0) append(",")
-                    append("{\"name\":\"${escapeJson(f.displayName)}\",\"size\":${f.sizeBytes},\"rsc7\":${f.isRsc7Verified}}")
+                    append("{\"name\":\"${escapeJson(f.displayName)}\",\"path\":\"${escapeJson(f.relativePath)}\",\"size\":${f.sizeBytes},\"rsc7\":${f.isRsc7Verified}}")
                 }
                 append("]")
                 append("}")
