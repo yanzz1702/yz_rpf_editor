@@ -281,7 +281,7 @@ object RpfPacker {
                     entriesBuf.putInt(nOff)
                     entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(1)
-                    entriesBuf.putInt(4)
+                    entriesBuf.putInt(2)
                 }
                 1 -> {
                     entriesBuf.putInt(nOff)
@@ -295,22 +295,28 @@ object RpfPacker {
                     entriesBuf.putInt(6)
                     entriesBuf.putInt(1)
                 }
-                5 -> {
+                4 -> {
                     entriesBuf.putInt(nOff)
                     entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(7)
                     entriesBuf.putInt(1)
                 }
-                6 -> {
+                5 -> {
                     entriesBuf.putInt(nOff)
                     entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(8)
                     entriesBuf.putInt(1)
                 }
-                7 -> {
+                6 -> {
                     entriesBuf.putInt(nOff)
                     entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(9)
+                    entriesBuf.putInt(1)
+                }
+                7 -> {
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(0x80000000.toInt())
+                    entriesBuf.putInt(10)
                     entriesBuf.putInt(1)
                 }
                 else -> {

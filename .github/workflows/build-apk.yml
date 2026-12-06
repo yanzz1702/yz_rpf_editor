@@ -33,7 +33,7 @@ jobs:
       - name: Build Debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --console=plain 2>&1 | tee build.log
+          ./gradlew assembleDebug --console=plain --no-daemon --refresh-dependencies 2>&1 | tee build.log
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
             echo "=== RINGKASAN ERROR ==="
