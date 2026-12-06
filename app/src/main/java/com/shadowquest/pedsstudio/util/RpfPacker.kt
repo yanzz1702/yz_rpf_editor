@@ -8,6 +8,8 @@ import java.security.MessageDigest
 
 object RpfPacker {
     const val MAX_RESOURCE_SIZE_BYTES: Long = 0xfffffffL // harus < 0xfffffff
+    const val MAX_SINGLE_FILE_BYTES: Long = 64L * 1024L * 1024L // 64 MiB
+    const val MAX_FILES_PER_COLLECTION: Int = 500
     const val MAX_COLLECTION_SIZE_BYTES: Long = 512L * 1024L * 1024L // 512 MiB
     val SUPPORTED_PED_EXTS = setOf("YDD", "YTD", "YFT", "YMT")
     val SUPPORTED_ARCHIVE_EXTS = setOf("ZIP", "RAR", "7Z")
@@ -25,7 +27,7 @@ object RpfPacker {
         isAsciiOnly(name) && modelNameRegex.matches(name)
 
     fun isValidResourceSize(sizeBytes: Long): Boolean =
-        sizeBytes > 0L && sizeBytes < MAX_RESOURCE_SIZE_BYTES
+        sizeBytes > 0L && sizeBytes <= MAX_SINGLE_FILE_BYTES && sizeBytes < MAX_RESOURCE_SIZE_BYTES
 
     fun hasRsc7Header(headerBytes: ByteArray): Boolean {
         if (headerBytes.size < 4) return false
@@ -120,6 +122,10 @@ object RpfPacker {
             return "Ditolak: koleksi masih kosong, tidak ada RPF yang bisa dibuat."
         }
 
+        val fileCount = items.sumOf { it.files.size }
+        if (fileCount > MAX_FILES_PER_COLLECTION) {
+            return "Ditolak: jumlah berkas ($fileCount) melebihi batas maksimal $MAX_FILES_PER_COLLECTION file."
+        }
         val dupError = findDuplicateModelOrHash(items)
         if (dupError != null) return dupError
 
@@ -142,65 +148,68 @@ object RpfPacker {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    fun buildRpfContainer(dlcName: String, items: List<PedEntry>, payloads: Map<String, ByteArray> = emptyMap()): ByteArray {
+    fun buildRpfContainer(
+        dlcName: String,
+        items: List<PedEntry>,
+        payloads: Map<String, ByteArray> = emptyMap()
+    ): ByteArray {
         val error = validateBatchForExport(dlcName, items)
         require(error == null) { error ?: "Validasi RPF gagal." }
 
         val normalizedDlc = dlcName.trim().lowercase()
-        val manifestJson = buildString {
-            append("{")
-            append("\"generator\":\"SHADOWQUEST Peds Studio\",")
-            append("\"dlcName\":\"${escapeJson(normalizedDlc)}\",")
-            append("\"dlcJoaat\":\"${joaatHash(normalizedDlc).toString(16)}\",")
-            append("\"pedCount\":${items.size},")
-            append("\"items\":[")
-            items.forEachIndexed { index, ped ->
-                if (index > 0) append(",")
-                append("{")
-                append("\"pedKey\":\"${escapeJson(ped.pedKey)}\",")
-                append("\"modelName\":\"${escapeJson(ped.modelName)}\",")
-                append("\"modelJoaat\":\"${joaatHash(ped.modelName).toString(16)}\",")
-                append("\"clipset\":\"${escapeJson(ped.clipset)}\",")
-                append("\"gender\":\"${ped.gender.name}\",")
-                append("\"streamed\":${ped.streamed},")
-                append("\"hasModelFolder\":${ped.hasModelFolder},")
-                append("\"files\":[")
-                ped.files.forEachIndexed { fIdx, f ->
-                    if (fIdx > 0) append(",")
-                    append("{\"name\":\"${escapeJson(f.displayName)}\",\"path\":\"${escapeJson(f.relativePath)}\",\"size\":${f.sizeBytes},\"rsc7\":${f.isRsc7Verified}}")
-                }
-                append("]")
-                append("}")
-            }
-            append("]")
-            append("}")
-        }
-
-        val manifestBytes = manifestJson.toByteArray(StandardCharsets.UTF_8)
-        val payloadEntries = items.flatMap { ped ->
+        val entries = items.flatMap { ped ->
             ped.files.map { f ->
                 val data = payloads[f.id] ?: ByteArray(0)
-                f.id to data
+                val entryName = if (f.relativePath.isNotBlank()) f.relativePath else f.displayName
+                Triple(entryName, f.id, data)
             }
         }
+
+        val namesBuffer = ByteArrayOutputStream()
+        val nameOffsets = mutableListOf<Int>()
+        for ((entryName, _, _) in entries) {
+            nameOffsets.add(namesBuffer.size())
+            namesBuffer.write(entryName.toByteArray(StandardCharsets.UTF_8))
+            namesBuffer.write(0)
+        }
+        val namesBytes = namesBuffer.toByteArray()
+
+        // RPF7 header (16 bytes): magic "RPF7", entryCount, namesSize, flags
+        val headerSize = 16
+        // Tiap entry (16 bytes): nameOffset(Int), joaatHash(UInt->Int), dataOffset(Int), dataSize(Int)
+        val entryTableSize = entries.size * 16
+        var currentDataOffset = headerSize + entryTableSize + namesBytes.size
+
+        val entryRecords = mutableListOf<IntArray>()
+        val payloadOut = ByteArrayOutputStream()
+        for ((entryName, _, data) in entries) {
+            val nameOff = nameOffsets[entryRecords.size]
+            val hashInt = joaatHash(entryName).toInt()
+            val dataOff = if (data.isNotEmpty()) currentDataOffset else 0
+            entryRecords.add(intArrayOf(nameOff, hashInt, dataOff, data.size))
+            if (data.isNotEmpty()) {
+                payloadOut.write(data)
+                currentDataOffset += data.size
+            }
+        }
+
         val out = ByteArrayOutputStream()
         DataOutputStream(out).use { dos ->
-            dos.writeBytes("SQRPF1")
-            dos.writeInt(2)
-            dos.writeInt(manifestBytes.size)
-            dos.write(manifestBytes)
-            dos.writeInt(payloadEntries.size)
-            for ((fileId, data) in payloadEntries) {
-                val idBytes = fileId.toByteArray(StandardCharsets.UTF_8)
-                dos.writeInt(idBytes.size)
-                dos.write(idBytes)
-                dos.writeInt(data.size)
-                dos.write(data)
+            dos.writeBytes("RPF7")
+            dos.writeInt(entries.size)
+            dos.writeInt(namesBytes.size)
+            dos.writeInt(0)
+            for (rec in entryRecords) {
+                dos.writeInt(rec[0])
+                dos.writeInt(rec[1])
+                dos.writeInt(rec[2])
+                dos.writeInt(rec[3])
             }
+            dos.write(namesBytes)
+            dos.write(payloadOut.toByteArray())
         }
         return out.toByteArray()
     }
-
     private fun escapeJson(s: String): String =
         s.replace("\\", "\\\\").replace("\"", "\\\"")
 }

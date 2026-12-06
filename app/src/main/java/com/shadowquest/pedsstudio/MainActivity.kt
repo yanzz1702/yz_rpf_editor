@@ -414,14 +414,20 @@ fun PedsStudioScreen() {
                             return@Button
                         }
                         val packed = run {
+        val payloadMap = mutableMapOf<String, ByteArray>()
         for (ped in uiState.items) {
             for (f in ped.files) {
-                if (!RpfPacker.isValidResourceSize(f.sizeBytes) || !f.isRsc7Verified) {
-                    throw IllegalStateException("Berkas ${f.displayName} tidak valid atau bukan RSC7.")
+                if (!RpfPacker.isValidResourceSize(f.sizeBytes) || !f.isRsc7Verified || f.uriString.isBlank()) {
+                    throw IllegalStateException("Berkas ${f.displayName} tidak valid, bukan RSC7, atau URI hilang.")
                 }
+                val bytes = context.contentResolver.openInputStream(Uri.parse(f.uriString))?.use { it.readBytes() }
+                if (bytes == null || bytes.isEmpty() || !RpfPacker.hasRsc7Header(bytes) || !RpfPacker.isValidResourceSize(bytes.size.toLong())) {
+                    throw IllegalStateException("Gagal membaca payload RSC7 valid dari ${f.displayName}.")
+                }
+                payloadMap[f.id] = bytes
             }
         }
-        RpfPacker.buildRpfContainer(uiState.dlcName, uiState.items)
+        RpfPacker.buildRpfContainer(uiState.dlcName, uiState.items, payloadMap)
     }
                         pendingExportBytes = packed
                         createRpfLauncher.launch("dlc_${uiState.dlcName}.rpf")

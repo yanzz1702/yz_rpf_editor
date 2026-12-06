@@ -11,7 +11,8 @@ data class PedAssetFile(
     val extension: String,
     val sizeBytes: Long,
     val relativePath: String,
-    val isRsc7Verified: Boolean = false
+    val isRsc7Verified: Boolean = false,
+    val uriString: String = ""
 )
 
 data class PedEntry(
