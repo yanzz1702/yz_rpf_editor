@@ -31,7 +31,15 @@ jobs:
           chmod +x ./gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --console=plain 2>&1 | tee build.log
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "=== RINGKASAN ERROR ==="
+            grep -nE "(^e: |FAILURE:|^\* What went wrong:|Execution failed for task|error:|A problem occurred)" build.log | head -n 40
+            exit $EXIT_CODE
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
