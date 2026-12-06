@@ -1,154 +1,26 @@
 package com.shadowquest.pedsstudio.util
 
-import com.shadowquest.pedsstudio.model.PedEntry
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.io.DataOutputStream
-import java.util.zip.Deflater
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
+import java.util.zip.Deflater
 
 object RpfPacker {
-    const val MAX_RESOURCE_SIZE_BYTES: Long = 0xfffffffL // harus < 0xfffffff
-    const val MAX_SINGLE_FILE_BYTES: Long = 64L * 1024L * 1024L // 64 MiB
-    const val MAX_FILES_PER_COLLECTION: Int = 500
-    const val MAX_COLLECTION_SIZE_BYTES: Long = 512L * 1024L * 1024L // 512 MiB
-    val SUPPORTED_PED_EXTS = setOf("YDD", "YTD", "YFT", "YMT")
-    val SUPPORTED_ARCHIVE_EXTS = setOf("ZIP", "RAR", "7Z")
-
-    private val dlcNameRegex = Regex("^[a-z][a-z0-9_]{0,62}$")
-    private val modelNameRegex = Regex("^[A-Za-z][A-Za-z0-9_]{0,62}$")
-
-    fun isAsciiOnly(value: String): Boolean =
-        value.all { it.code in 32..126 }
-
-    fun isValidDlcName(name: String): Boolean =
-        isAsciiOnly(name) && dlcNameRegex.matches(name)
-
-    fun isValidModelName(name: String): Boolean =
-        isAsciiOnly(name) && modelNameRegex.matches(name)
-
-    fun isValidResourceSize(sizeBytes: Long): Boolean =
-        sizeBytes > 0L && sizeBytes <= MAX_SINGLE_FILE_BYTES && sizeBytes < MAX_RESOURCE_SIZE_BYTES
-
-    fun hasRsc7Header(headerBytes: ByteArray): Boolean {
-        if (headerBytes.size < 4) return false
-        return headerBytes[0] == 'R'.code.toByte() &&
-            headerBytes[1] == 'S'.code.toByte() &&
-            headerBytes[2] == 'C'.code.toByte() &&
-            headerBytes[3] == '7'.code.toByte()
-    }
-
-    fun joaatHash(input: String): UInt {
-        val bytes = input.lowercase().toByteArray(StandardCharsets.UTF_8)
-        var hash = 0u
-        for (b in bytes) {
-            hash += b.toUInt()
-            hash += (hash shl 10)
-            hash = hash xor (hash shr 6)
-        }
-        hash += (hash shl 3)
-        hash = hash xor (hash shr 11)
-        hash += (hash shl 15)
-        return hash
-    }
-
-    fun validatePedEntry(ped: PedEntry): String? {
-        if (!isValidModelName(ped.modelName)) {
-            return "Ditolak: nama model '${ped.modelName}' tidak valid."
-        }
-        if (!isAsciiOnly(ped.clipset) || ped.clipset.isBlank()) {
-            return "Ditolak: clipset '${ped.modelName}' tidak valid."
-        }
-        if (ped.files.isEmpty()) {
-            return "Ditolak: ped '${ped.modelName}' tidak memiliki berkas aset."
-        }
-
-        for (f in ped.files) {
-            val ext = f.extension.uppercase()
-            if (ext !in SUPPORTED_PED_EXTS) {
-                return "Ditolak: format berkas '${f.displayName}' ($ext) tidak didukung."
-            }
-            if (!isAsciiOnly(f.displayName)) {
-                return "Ditolak: nama berkas '${f.displayName}' mengandung karakter non-ASCII."
-            }
-            if (!isValidResourceSize(f.sizeBytes)) {
-                return "Ditolak: ukuran '${f.displayName}' (${f.sizeBytes} B) tidak valid atau >= 0xfffffff byte."
-            }
-            if (f.sizeBytes < 16L) {
-                return "Ditolak: '${f.displayName}' terlalu kecil untuk berkas resource GTA V."
-            }
-        }
-
-        val extsPresent = ped.files.map { it.extension.uppercase() }.toSet()
-        val hasModelPath = ped.hasModelFolder || ped.files.any { file ->
-            file.relativePath.lowercase().split("/", "\\").contains("model")
-        }
-        if (ped.streamed || hasModelPath) {
-            val missing = mutableListOf<String>()
-            if (!hasModelPath) missing.add("folder model")
-            if ("YFT" !in extsPresent) missing.add("YFT")
-            if ("YMT" !in extsPresent) missing.add("YMT")
-            if (missing.isNotEmpty()) {
-                return "Ditolak: ped streamed '${ped.modelName}' tidak memenuhi syarat (kurang: ${missing.joinToString(", ")})."
-            }
-        }
-
-        return null
-    }
-
-    fun findDuplicateModelOrHash(items: List<PedEntry>): String? {
-        val seenNames = mutableSetOf<String>()
-        val seenHashes = mutableMapOf<UInt, String>()
-
-        for (ped in items) {
-            val lowerName = ped.modelName.trim().lowercase()
-            if (!seenNames.add(lowerName)) {
-                return "Ditolak: nama model ganda '${ped.modelName}'."
-            }
-            val hash = joaatHash(ped.modelName.trim())
-            val prevName = seenHashes.put(hash, ped.modelName)
-            if (prevName != null) {
-                return "Ditolak: hash JOAAT ganda antara '$prevName' dan '${ped.modelName}' (0x${hash.toString(16)})."
-            }
-        }
-        return null
-    }
 
     fun validateBatchForExport(dlcName: String, items: List<PedEntry>): String? {
-        val normalizedDlc = dlcName.trim().lowercase()
-        if (!isValidDlcName(normalizedDlc)) {
-            return "Ditolak: nama DLC '$dlcName' harus 1-63 karakter (mulai huruf, a-z, 0-9, _)."
-        }
-        if (items.isEmpty()) {
-            return "Ditolak: koleksi masih kosong, tidak ada RPF yang bisa dibuat."
-        }
-
-        val fileCount = items.sumOf { it.files.size }
-        if (fileCount > MAX_FILES_PER_COLLECTION) {
-            return "Ditolak: jumlah berkas ($fileCount) melebihi batas maksimal $MAX_FILES_PER_COLLECTION file."
-        }
-        val dupError = findDuplicateModelOrHash(items)
-        if (dupError != null) return dupError
-
-        var totalBytes = 0L
+        val cleanDlc = dlcName.trim()
+        if (cleanDlc.isEmpty()) return "Nama DLC wajib diisi."
+        if (items.isEmpty()) return "Tambahkan minimal 1 ped sebelum mengekspor DLC."
         for (ped in items) {
-            val entryError = validatePedEntry(ped)
-            if (entryError != null) return entryError
-            for (f in ped.files) {
-                totalBytes += f.sizeBytes
-                if (totalBytes > MAX_COLLECTION_SIZE_BYTES) {
-                    return "Ditolak: total ukuran koleksi melebihi batas 512 MiB."
-                }
+            if (ped.modelName.trim().isEmpty()) {
+                return "Nama model ped tidak boleh kosong."
+            }
+            if (ped.files.isEmpty()) {
+                return "Ped '${ped.modelName}' belum memiliki berkas aset."
             }
         }
         return null
-    }
-
-    fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun compressZlib(input: ByteArray): ByteArray {
@@ -174,22 +46,108 @@ object RpfPacker {
             .replace("\"", "&quot;")
             .replace("'", "&apos;")
 
+    private fun buildComponentPedsRpf(
+        items: List<PedEntry>,
+        payloads: Map<String, ByteArray>
+    ): ByteArray {
+        val entries = mutableListOf<Pair<String, ByteArray>>()
+        for (ped in items) {
+            val baseModel = ped.modelName.trim().lowercase().ifBlank { "custom_ped" }
+            for (f in ped.files) {
+                val raw = payloads[f.id] ?: ByteArray(0)
+                val ext = f.extension.trim().lowercase()
+                val cleanName = f.displayName.trim().lowercase().ifBlank {
+                    if (ext.isNotBlank()) "$baseModel.$ext" else baseModel
+                }
+                entries.add(cleanName to compressZlib(raw))
+            }
+        }
+        if (entries.isEmpty()) {
+            entries.add("placeholder.ymt" to compressZlib(ByteArray(0)))
+        }
+
+        val namesBuf = ByteArrayOutputStream()
+        val nameOffsets = mutableListOf<Int>()
+        for ((name, _) in entries) {
+            nameOffsets.add(namesBuf.size())
+            namesBuf.write(name.toByteArray(StandardCharsets.UTF_8))
+            namesBuf.write(0)
+        }
+        while (namesBuf.size() % 16 != 0) namesBuf.write(0)
+        val namesBytes = namesBuf.toByteArray()
+
+        val headerSize = 16
+        val entryTableSize = entries.size * 16
+        var cursor = headerSize + entryTableSize + namesBytes.size
+        while (cursor % 16 != 0) cursor++
+        val padBefore = cursor - (headerSize + entryTableSize + namesBytes.size)
+
+        val entriesBuf = ByteBuffer.allocate(entryTableSize).order(ByteOrder.LITTLE_ENDIAN)
+        val payloadBuf = ByteArrayOutputStream()
+
+        for (i in entries.indices) {
+            val (_, comp) = entries[i]
+            entriesBuf.putInt(nameOffsets[i])
+            entriesBuf.putInt(comp.size)
+            entriesBuf.putInt(cursor or 0x80000000.toInt())
+            entriesBuf.putInt(0)
+
+            payloadBuf.write(comp)
+            cursor += comp.size
+            while (cursor % 16 != 0) {
+                payloadBuf.write(0)
+                cursor++
+            }
+        }
+
+        val headerBuf = ByteBuffer.allocate(headerSize).order(ByteOrder.LITTLE_ENDIAN)
+        headerBuf.put("7FPR".toByteArray(StandardCharsets.US_ASCII))
+        headerBuf.putInt(entries.size)
+        headerBuf.putInt(namesBytes.size)
+        headerBuf.putInt(0)
+
+        val out = ByteArrayOutputStream()
+        out.write(headerBuf.array())
+        out.write(entriesBuf.array())
+        out.write(namesBytes)
+        if (padBefore > 0) out.write(ByteArray(padBefore))
+        out.write(payloadBuf.toByteArray())
+        return out.toByteArray()
+    }
+
     private fun buildPedsMetaXml(items: List<PedEntry>): String {
         val sb = StringBuilder()
         sb.append("<CPedModelInfo__InitDataList>\n")
         sb.append(" <InitDatas>\n")
         for (ped in items) {
-            val model = escapeXml(ped.modelName.trim().lowercase())
+            val model = escapeXml(ped.modelName.trim().ifBlank { "custom_ped" })
+            val isFemale = ped.gender.name.equals("FEMALE", ignoreCase = true) ||
+                ped.gender.name.equals("WANITA", ignoreCase = true)
+            val relGroup = if (isFemale) "CIVFEMALE" else "CIVMALE"
+            val personality = if (isFemale) "Streamed_Female" else "Streamed_Male"
             sb.append("  <Item>\n")
             sb.append("   <Name>").append(model).append("</Name>\n")
             sb.append("   <PropsName>null</PropsName>\n")
             sb.append("   <Pedtype>PEDTYPE_PLAYER</Pedtype>\n")
+            sb.append("   <CanSpawnInCar value=\"true\" />\n")
+            sb.append("   <IsHeadBlendPed value=\"false\" />\n")
+            sb.append("   <bOnlyBulkItemVariations value=\"false\" />\n")
+            sb.append("   <RelationshipGroup>").append(relGroup).append("</RelationshipGroup>\n")
+            sb.append("   <Personality>").append(personality).append("</Personality>\n")
             sb.append("  </Item>\n")
         }
         sb.append(" </InitDatas>\n")
         sb.append("</CPedModelInfo__InitDataList>\n")
         return sb.toString()
     }
+
+    private fun buildSetup2Xml(dlcTag: String): String =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+            "<CDataFileMgr__ContentsOfDataFileXml><disabledFiles/><includedXmlFiles/><includedDataFiles><Item><filename>$dlcTag:/common/data/peds.meta</filename><fileType>PED_METADATA_FILE</fileType></Item></includedDataFiles><dataFiles><Item><filename>$dlcTag:/common/data/peds.meta</filename><fileType>PED_METADATA_FILE</fileType><overlay value=\"false\"/><disabled value=\"true\"/><persistent value=\"false\"/></Item><Item><filename>$dlcTag:/android/models/cdimages/componentpeds.rpf</filename><fileType>RPF_FILE</fileType><overlay value=\"true\"/><disabled value=\"true\"/><persistent value=\"true\"/></Item></dataFiles><contentChangeSets><Item><changeSetName>${dlcTag}_AUTOGEN</changeSetName><filesToDisable/><filesToEnable><Item>$dlcTag:/common/data/peds.meta</Item></filesToEnable></Item></contentChangeSets></CDataFileMgr__ContentsOfDataFileXml>"
+
+    private fun buildContentXml(dlcTag: String): String =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+            "<CDataFileMgr__ContentsOfDataFileXml><dataFiles><Item><filename>$dlcTag:/android/models/cdimages/componentpeds.rpf</filename><fileType>RPF_FILE</fileType><overlay value=\"true\"/><disabled value=\"true\"/><persistent value=\"true\"/></Item></dataFiles><contentChangeSets><Item><changeSetName>${dlcTag}_AUTOGEN</changeSetName><filesToDisable/><filesToEnable><Item>$dlcTag:/common/data/peds.meta</Item></filesToEnable></Item></contentChangeSets></CDataFileMgr__ContentsOfDataFileXml>"
 
     fun buildRpfContainer(
         dlcName: String,
@@ -199,62 +157,118 @@ object RpfPacker {
         val error = validateBatchForExport(dlcName, items)
         require(error == null) { error ?: "Validasi RPF gagal." }
 
-        val xmlBytes = buildPedsMetaXml(items).toByteArray(StandardCharsets.UTF_8)
+        val cleanDlc = dlcName.trim().lowercase().replace(Regex("[^a-z0-9_]"), "_").ifBlank { "custom_dlc" }
+        val dlcTag = if (cleanDlc.startsWith("dlc_")) cleanDlc else "dlc_$cleanDlc"
 
-        // Entry info: (entryName, rawSize, compressedBytes)
-        val packedEntries = mutableListOf<Triple<String, Int, ByteArray>>()
-        for (ped in items) {
-            for (f in ped.files) {
-                val rawData = payloads[f.id] ?: ByteArray(0)
-                val cleanName = f.displayName.trim().lowercase().ifBlank { "${ped.modelName}.${f.extension.lowercase()}" }
-                packedEntries.add(Triple(cleanName, rawData.size, compressZlib(rawData)))
-            }
-        }
-        packedEntries.add(Triple("peds.meta", xmlBytes.size, compressZlib(xmlBytes)))
+        val contentBytes = buildContentXml(dlcTag).toByteArray(StandardCharsets.UTF_8)
+        val setup2Bytes = buildSetup2Xml(dlcTag).toByteArray(StandardCharsets.UTF_8)
+        val pedsMetaBytes = buildPedsMetaXml(items).toByteArray(StandardCharsets.UTF_8)
+        val compPedsBytes = buildComponentPedsRpf(items, payloads)
+
+        val namesList = listOf(
+            "",
+            "android",
+            "common",
+            "content.xml",
+            "setup2.xml",
+            "models",
+            "data",
+            "cdimages",
+            "peds.meta",
+            "componentpeds.rpf"
+        )
 
         val namesBuf = ByteArrayOutputStream()
         val nameOffsets = mutableListOf<Int>()
-        for ((entryName, _, _) in packedEntries) {
+        for (n in namesList) {
             nameOffsets.add(namesBuf.size())
-            namesBuf.write(entryName.toByteArray(StandardCharsets.UTF_8))
+            namesBuf.write(n.toByteArray(StandardCharsets.UTF_8))
             namesBuf.write(0)
         }
-        while (namesBuf.size() % 16 != 0) {
-            namesBuf.write(0)
-        }
+        while (namesBuf.size() % 16 != 0) namesBuf.write(0)
         val namesBytes = namesBuf.toByteArray()
 
         val headerSize = 16
-        val entryTableSize = packedEntries.size * 16
-        var dataCursor = headerSize + entryTableSize + namesBytes.size
-        while (dataCursor % 16 != 0) {
-            dataCursor++
-        }
-        val padBeforeData = dataCursor - (headerSize + entryTableSize + namesBytes.size)
+        val entryCount = namesList.size
+        val entryTableSize = entryCount * 16
+        var cursor = headerSize + entryTableSize + namesBytes.size
+        while (cursor % 16 != 0) cursor++
+        val padBeforeData = cursor - (headerSize + entryTableSize + namesBytes.size)
 
+        val fileMap = mapOf(
+            3 to contentBytes,
+            4 to setup2Bytes,
+            8 to pedsMetaBytes,
+            9 to compPedsBytes
+        )
+        val fileOffsets = mutableMapOf<Int, Int>()
         val payloadBuf = ByteArrayOutputStream()
-        val entriesBuf = ByteBuffer.allocate(entryTableSize).order(ByteOrder.LITTLE_ENDIAN)
 
-        for (i in packedEntries.indices) {
-            val (_, rawSize, compBytes) = packedEntries[i]
-            val nameOff = nameOffsets[i]
-            val flaggedOffset = (dataCursor or 0x80000000.toInt())
-            entriesBuf.putInt(nameOff)
-            entriesBuf.putInt(rawSize)
-            entriesBuf.putInt(flaggedOffset)
-            entriesBuf.putInt(0)
-
-            payloadBuf.write(compBytes)
-            dataCursor += compBytes.size
-            while (dataCursor % 16 != 0) {
+        for (idx in listOf(3, 4, 8, 9)) {
+            val bytes = fileMap.getValue(idx)
+            fileOffsets[idx] = cursor
+            payloadBuf.write(bytes)
+            cursor += bytes.size
+            while (cursor % 16 != 0) {
                 payloadBuf.write(0)
-                dataCursor++
+                cursor++
+            }
+        }
+
+        val entriesBuf = ByteBuffer.allocate(entryTableSize).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until entryCount) {
+            val nOff = nameOffsets[i]
+            when (i) {
+                0 -> {
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(1)
+                    entriesBuf.putInt(4)
+                }
+                1 -> {
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(5)
+                    entriesBuf.putInt(1)
+                }
+                2 -> {
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(6)
+                    entriesBuf.putInt(1)
+                }
+                5 -> {
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(7)
+                    entriesBuf.putInt(1)
+                }
+                6 -> {
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(8)
+                    entriesBuf.putInt(1)
+                }
+                7 -> {
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(9)
+                    entriesBuf.putInt(1)
+                }
+                else -> {
+                    val bytes = fileMap.getValue(i)
+                    val off = fileOffsets.getValue(i)
+                    entriesBuf.putInt(nOff)
+                    entriesBuf.putInt(bytes.size)
+                    entriesBuf.putInt(off)
+                    entriesBuf.putInt(0)
+                }
             }
         }
 
         val headerBuf = ByteBuffer.allocate(headerSize).order(ByteOrder.LITTLE_ENDIAN)
-        headerBuf.put("RPF7".toByteArray(StandardCharsets.US_ASCII))
-        headerBuf.putInt(packedEntries.size)
+        headerBuf.put("7FPR".toByteArray(StandardCharsets.US_ASCII))
+        headerBuf.putInt(entryCount)
         headerBuf.putInt(namesBytes.size)
         headerBuf.putInt(0)
 
@@ -262,12 +276,8 @@ object RpfPacker {
         out.write(headerBuf.array())
         out.write(entriesBuf.array())
         out.write(namesBytes)
-        if (padBeforeData > 0) {
-            out.write(ByteArray(padBeforeData))
-        }
+        if (padBeforeData > 0) out.write(ByteArray(padBeforeData))
         out.write(payloadBuf.toByteArray())
         return out.toByteArray()
     }
-    private fun escapeJson(s: String): String =
-        s.replace("\\", "\\\\").replace("\"", "\\\"")
 }
