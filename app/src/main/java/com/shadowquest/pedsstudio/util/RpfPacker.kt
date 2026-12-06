@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.io.DataOutputStream
+import java.util.zip.Deflater
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
@@ -150,6 +151,46 @@ object RpfPacker {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    private fun compressZlib(input: ByteArray): ByteArray {
+        val deflater = Deflater(Deflater.DEFAULT_COMPRESSION)
+        deflater.setInput(input)
+        deflater.finish()
+        val out = ByteArrayOutputStream(input.size.coerceAtLeast(64))
+        val buf = ByteArray(8192)
+        while (!deflater.finished()) {
+            val count = deflater.deflate(buf)
+            if (count <= 0) break
+            out.write(buf, 0, count)
+        }
+        deflater.end()
+        return out.toByteArray()
+    }
+
+    private fun escapeXml(value: String): String =
+        value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+
+    private fun buildPedsMetaXml(items: List<PedEntry>): String {
+        val sb = StringBuilder()
+        sb.append("<CPedModelInfo__InitDataList>\n")
+        sb.append(" <InitDatas>\n")
+        for (ped in items) {
+            val model = escapeXml(ped.modelName.trim().lowercase())
+            sb.append("  <Item>\n")
+            sb.append("   <Name>").append(model).append("</Name>\n")
+            sb.append("   <PropsName>null</PropsName>\n")
+            sb.append("   <Pedtype>PEDTYPE_PLAYER</Pedtype>\n")
+            sb.append("  </Item>\n")
+        }
+        sb.append(" </InitDatas>\n")
+        sb.append("</CPedModelInfo__InitDataList>\n")
+        return sb.toString()
+    }
+
     fun buildRpfContainer(
         dlcName: String,
         items: List<PedEntry>,
@@ -158,45 +199,22 @@ object RpfPacker {
         val error = validateBatchForExport(dlcName, items)
         require(error == null) { error ?: "Validasi RPF gagal." }
 
-        val normalizedDlc = dlcName.trim().lowercase()
-        val metaString = buildString {
-            append("{\"dlc\":\"")
-            append(escapeJson(normalizedDlc))
-            append("\",\"peds\":[")
-            items.forEachIndexed { idx, ped ->
-                if (idx > 0) append(",")
-                append("{\"modelName\":\"")
-                append(escapeJson(ped.modelName))
-                append("\",\"clipset\":\"")
-                append(escapeJson(ped.clipset))
-                append("\",\"gender\":\"")
-                append(escapeJson(ped.gender.name.lowercase()))
-                append("\",\"files\":[")
-                ped.files.forEachIndexed { fIdx, f ->
-                    if (fIdx > 0) append(",")
-                    append("\"")
-                    append(escapeJson(f.displayName.lowercase()))
-                    append("\"")
-                }
-                append("]}")
-            }
-            append("]}")
-        }
-        val metaJson = metaString.toByteArray(StandardCharsets.UTF_8)
+        val xmlBytes = buildPedsMetaXml(items).toByteArray(StandardCharsets.UTF_8)
 
-        val rawEntries = mutableListOf<Triple<String, Int, ByteArray>>()
+        // Entry info: (entryName, rawSize, compressedBytes)
+        val packedEntries = mutableListOf<Triple<String, Int, ByteArray>>()
         for (ped in items) {
             for (f in ped.files) {
-                val data = payloads[f.id] ?: ByteArray(0)
+                val rawData = payloads[f.id] ?: ByteArray(0)
                 val cleanName = f.displayName.trim().lowercase().ifBlank { "${ped.modelName}.${f.extension.lowercase()}" }
-                rawEntries.add(Triple(cleanName, data.size, data))
+                packedEntries.add(Triple(cleanName, rawData.size, compressZlib(rawData)))
             }
         }
-        rawEntries.add(Triple("peds.meta", metaJson.size, metaJson))
+        packedEntries.add(Triple("peds.meta", xmlBytes.size, compressZlib(xmlBytes)))
 
         val namesBuf = ByteArrayOutputStream()
         val nameOffsets = mutableListOf<Int>()
-        for ((entryName, _, _) in rawEntries) {
+        for ((entryName, _, _) in packedEntries) {
             nameOffsets.add(namesBuf.size())
             namesBuf.write(entryName.toByteArray(StandardCharsets.UTF_8))
             namesBuf.write(0)
@@ -207,7 +225,7 @@ object RpfPacker {
         val namesBytes = namesBuf.toByteArray()
 
         val headerSize = 16
-        val entryTableSize = rawEntries.size * 16
+        val entryTableSize = packedEntries.size * 16
         var dataCursor = headerSize + entryTableSize + namesBytes.size
         while (dataCursor % 16 != 0) {
             dataCursor++
@@ -217,28 +235,26 @@ object RpfPacker {
         val payloadBuf = ByteArrayOutputStream()
         val entriesBuf = ByteBuffer.allocate(entryTableSize).order(ByteOrder.LITTLE_ENDIAN)
 
-        for (i in rawEntries.indices) {
-            val (entryName, sz, data) = rawEntries[i]
+        for (i in packedEntries.indices) {
+            val (_, rawSize, compBytes) = packedEntries[i]
             val nameOff = nameOffsets[i]
-            val hashInt = joaatHash(entryName).toInt()
-            val dataOff = if (sz > 0) dataCursor else 0
+            val flaggedOffset = (dataCursor or 0x80000000.toInt())
             entriesBuf.putInt(nameOff)
-            entriesBuf.putInt(sz)
-            entriesBuf.putInt(dataOff)
-            entriesBuf.putInt(hashInt)
-            if (sz > 0) {
-                payloadBuf.write(data)
-                dataCursor += sz
-                while (dataCursor % 16 != 0) {
-                    payloadBuf.write(0)
-                    dataCursor++
-                }
+            entriesBuf.putInt(rawSize)
+            entriesBuf.putInt(flaggedOffset)
+            entriesBuf.putInt(0)
+
+            payloadBuf.write(compBytes)
+            dataCursor += compBytes.size
+            while (dataCursor % 16 != 0) {
+                payloadBuf.write(0)
+                dataCursor++
             }
         }
 
         val headerBuf = ByteBuffer.allocate(headerSize).order(ByteOrder.LITTLE_ENDIAN)
         headerBuf.put("RPF7".toByteArray(StandardCharsets.US_ASCII))
-        headerBuf.putInt(rawEntries.size)
+        headerBuf.putInt(packedEntries.size)
         headerBuf.putInt(namesBytes.size)
         headerBuf.putInt(0)
 
