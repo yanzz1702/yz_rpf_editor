@@ -10,6 +10,25 @@ import java.util.zip.Deflater
 
 object RpfPacker {
 
+    fun hasRsc7Header(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        return bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'S'.code.toByte() &&
+            bytes[2] == 'C'.code.toByte() &&
+            bytes[3] == '7'.code.toByte()
+    }
+
+    fun isValidModelName(name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || trimmed.length > 63) return false
+        return trimmed.matches(Regex("^[a-zA-Z][a-zA-Z0-9_]*$"))
+    }
+
+    fun sha256Hex(bytes: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     fun isValidDlcName(name: String): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || trimmed.length > 63) return false
