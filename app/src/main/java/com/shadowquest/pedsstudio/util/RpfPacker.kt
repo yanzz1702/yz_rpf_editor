@@ -10,6 +10,16 @@ import java.util.zip.Deflater
 
 object RpfPacker {
 
+    fun isValidDlcName(name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || trimmed.length > 63) return false
+        return trimmed.matches(Regex("^[a-zA-Z][a-zA-Z0-9_]*$"))
+    }
+
+    fun isValidResourceSize(sizeBytes: Long): Boolean {
+        return sizeBytes >= 0L && sizeBytes < 0x00FFFFFFL
+    }
+
     fun validateBatchForExport(dlcName: String, items: List<PedEntry>): String? {
         val cleanDlc = dlcName.trim()
         if (cleanDlc.isEmpty()) return "Nama DLC wajib diisi."
