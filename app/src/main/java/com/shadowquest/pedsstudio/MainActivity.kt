@@ -159,7 +159,7 @@ fun PedsStudioScreen() {
 
         uiState = uiState.copy(
             items = newEntries + uiState.items,
-            statusMessage = "Berhasil mengimpor ${validAssets.size} berkas dari ${rootDir.name ?: "folder"}.",
+            statusMessage = "Berhasil mengimpor ${validAssets.size} berkas dari ${rootDir?.name ?: "folder"}.",
             isErrorStatus = false
         )
     }
