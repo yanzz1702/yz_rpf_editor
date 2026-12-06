@@ -146,10 +146,10 @@ fun PedsStudioScreen() {
                 id = "${pedKey}_${fileName}_${System.nanoTime()}",
                 displayName = fileName,
                 extension = ext,
-                                    sizeBytes = doc.length().coerceAtLeast(0L),
-                                    relativePath = name,
-                                    isRsc7Verified = RpfPacker.isValidResourceSize(doc.length().coerceAtLeast(0L)) && verifyRsc7FromUri(context, uri),
-            )
+                                    sizeBytes = size,
+                                    relativePath = fileName,
+                                    isRsc7Verified = RpfPacker.isValidResourceSize(size) && verifyRsc7FromUri(context, doc.uri)
+                                )
             grouped.getOrPut(pedKey) { mutableListOf() }.add(asset)
             if (hasModelDir) {
                 modelFolderFlags[pedKey] = true
@@ -236,15 +236,16 @@ fun PedsStudioScreen() {
                 return@rememberLauncherForActivityResult
             }
             val ext = name.substringAfterLast('.', "").uppercase()
-            added.add(
+            val fileSize = doc.length().coerceAtLeast(0L)
+                                added.add(
                 PedAssetFile(
                     id = "${name}_${System.nanoTime()}",
                     displayName = name,
                     extension = ext,
-                                    sizeBytes = doc.length().coerceAtLeast(0L),
-                                    relativePath = name,
-                                    isRsc7Verified = RpfPacker.isValidResourceSize(doc.length().coerceAtLeast(0L)) && verifyRsc7FromUri(context, uri),
-                )
+                                        sizeBytes = fileSize,
+                                        relativePath = name,
+                                        isRsc7Verified = RpfPacker.isValidResourceSize(fileSize) && verifyRsc7FromUri(context, uri)
+                                    )
             )
         }
 
