@@ -1,5 +1,7 @@
 package com.shadowquest.pedsstudio.util
 
+import com.shadowquest.pedsstudio.model.Gender
+import com.shadowquest.pedsstudio.model.PedEntry
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -121,8 +123,7 @@ object RpfPacker {
         sb.append(" <InitDatas>\n")
         for (ped in items) {
             val model = escapeXml(ped.modelName.trim().ifBlank { "custom_ped" })
-            val isFemale = ped.gender.name.equals("FEMALE", ignoreCase = true) ||
-                ped.gender.name.equals("WANITA", ignoreCase = true)
+            val isFemale = ped.gender == Gender.FEMALE
             val relGroup = if (isFemale) "CIVFEMALE" else "CIVMALE"
             val personality = if (isFemale) "Streamed_Female" else "Streamed_Male"
             sb.append("  <Item>\n")
