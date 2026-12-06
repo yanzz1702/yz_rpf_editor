@@ -163,14 +163,22 @@ object RpfPacker {
             sb.append("   <IsHeadBlendPed value=\"false\" />\n")
             sb.append("   <bOnlyBulkItemVariations value=\"false\" />\n")
             sb.append("   <RelationshipGroup>").append(relGroup).append("</RelationshipGroup>\n")
+            sb.append("   <NavCapabilitiesName>STANDARD_PED</NavCapabilitiesName>\n")
+            sb.append("   <PerceptionInfo>DEFAULT_PERCEPTION</PerceptionInfo>\n")
+            sb.append("   <DefaultBrawlingStyle>BS_AI</DefaultBrawlingStyle>\n")
+            sb.append("   <DefaultUnarmedWeapon>WEAPON_UNARMED</DefaultUnarmedWeapon>\n")
             sb.append("   <Personality>").append(personality).append("</Personality>\n")
+            sb.append("   <CombatInfo>DEFAULT</CombatInfo>\n")
+            sb.append("   <VfxInfoName>VFXPEDINFO_HUMAN_GENERIC</VfxInfoName>\n")
+            sb.append("   <AmbientClipsForFlee>FLEE</AmbientClipsForFlee>\n")
+            sb.append("   <Radio1>RADIO_GENRE_CLASSIC_ROCK</Radio1>\n")
+            sb.append("   <Radio2>RADIO_GENRE_RIGHT_WING_TALK</Radio2>\n")
             sb.append("  </Item>\n")
         }
         sb.append(" </InitDatas>\n")
         sb.append("</CPedModelInfo__InitDataList>\n")
         return sb.toString()
     }
-
     private fun buildSetup2Xml(dlcTag: String): String =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
             "<CDataFileMgr__ContentsOfDataFileXml><disabledFiles/><includedXmlFiles/><includedDataFiles><Item><filename>$dlcTag:/common/data/peds.meta</filename><fileType>PED_METADATA_FILE</fileType></Item></includedDataFiles><dataFiles><Item><filename>$dlcTag:/common/data/peds.meta</filename><fileType>PED_METADATA_FILE</fileType><overlay value=\"false\"/><disabled value=\"true\"/><persistent value=\"false\"/></Item><Item><filename>$dlcTag:/android/models/cdimages/componentpeds.rpf</filename><fileType>RPF_FILE</fileType><overlay value=\"true\"/><disabled value=\"true\"/><persistent value=\"true\"/></Item></dataFiles><contentChangeSets><Item><changeSetName>${dlcTag}_AUTOGEN</changeSetName><filesToDisable/><filesToEnable><Item>$dlcTag:/common/data/peds.meta</Item></filesToEnable></Item></contentChangeSets></CDataFileMgr__ContentsOfDataFileXml>"
@@ -251,37 +259,37 @@ object RpfPacker {
             when (i) {
                 0 -> {
                     entriesBuf.putInt(nOff)
-                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(1)
                     entriesBuf.putInt(4)
                 }
                 1 -> {
                     entriesBuf.putInt(nOff)
-                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(5)
                     entriesBuf.putInt(1)
                 }
                 2 -> {
                     entriesBuf.putInt(nOff)
-                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(6)
                     entriesBuf.putInt(1)
                 }
                 5 -> {
                     entriesBuf.putInt(nOff)
-                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(7)
                     entriesBuf.putInt(1)
                 }
                 6 -> {
                     entriesBuf.putInt(nOff)
-                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(8)
                     entriesBuf.putInt(1)
                 }
                 7 -> {
                     entriesBuf.putInt(nOff)
-                    entriesBuf.putInt(0x80000004.toInt())
+                    entriesBuf.putInt(0x80000000.toInt())
                     entriesBuf.putInt(9)
                     entriesBuf.putInt(1)
                 }
@@ -300,7 +308,7 @@ object RpfPacker {
         headerBuf.put("7FPR".toByteArray(StandardCharsets.US_ASCII))
         headerBuf.putInt(entryCount)
         headerBuf.putInt(namesBytes.size)
-        headerBuf.putInt(0)
+        headerBuf.putInt(1313165391)
 
         val out = ByteArrayOutputStream()
         out.write(headerBuf.array())
