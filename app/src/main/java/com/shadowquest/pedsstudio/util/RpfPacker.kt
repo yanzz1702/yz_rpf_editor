@@ -126,6 +126,10 @@ object RpfPacker {
         if (fileCount > MAX_FILES_PER_COLLECTION) {
             return "Ditolak: jumlah berkas ($fileCount) melebihi batas maksimal $MAX_FILES_PER_COLLECTION file."
         }
+        val fileCount = items.sumOf { it.files.size }
+        if (fileCount > MAX_FILES_PER_COLLECTION) {
+            return "Ditolak: jumlah berkas ($fileCount) melebihi batas maksimal $MAX_FILES_PER_COLLECTION file."
+        }
         val dupError = findDuplicateModelOrHash(items)
         if (dupError != null) return dupError
 
